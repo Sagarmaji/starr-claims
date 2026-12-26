@@ -52,3 +52,10 @@ The unit tests are not a substitute.
 ## M7 evals (6 new rule-level cases, run with python m7_evals.py)
 Before the change: 1/6. After: 6/6.
 These test the rules engine only, not document reading.
+
+## Deployment
+Live test hook: https://starr-claims.onrender.com/api/eval/claims
+Verified on the live app with CLM001: approve, 51300.
+Limits: free instance sleeps when idle and job statuses are held in memory.
+This demo is not hosted in India and uses a free-tier model, so it is for
+synthetic data only.
