@@ -48,3 +48,7 @@ The unit tests are not a substitute.
 | First run | 9/20 | 10/20 |
 | Data cleaning, SOAP retry, total check | 19/20 | 17/20 |
 | ICU detection, duplicate bill removal | 20/20 | 20/20 |
+
+## M7 evals (6 new rule-level cases, run with python m7_evals.py)
+Before the change: 1/6. After: 6/6.
+These test the rules engine only, not document reading.
