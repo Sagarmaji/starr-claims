@@ -48,6 +48,8 @@ def process(job, c):
             done = subprocess.run([sys.executable, "extract.py", job], capture_output=True)
             if done.returncode == 0:
                 break
+	    if done.returncode:
+            	raise RuntimeError(done.stderr.decode(errors="replace")[-300:])
         d = json.loads(Path(f"extracted/{job}.json").read_text(encoding="utf-8"))
         d = d[0] if isinstance(d, list) else d
         out = decide(d, c.claim_id, c.policy_number, c.network)
