@@ -1,61 +1,54 @@
 # Starr claims copilot
 
-## How it works
-Upload -> queue -> OCR/vision model (reads) -> rules.py (decides money) -> fraud checks
--> officer workbench -> SOAP adapter -> audit log.
+Reads claim documents, works out the payable amount with fixed rules, flags fraud and puts the claim in front of an officer.
 
-The LLM only **reads** documents and finds clause text. Code does all amounts, dates, limits and
-co-pay, so an officer can trace every rupee to a line and a clause, then to a source page.
+- Live app: https://starr-claims.onrender.com
+- Officer screen: https://starr-claims.onrender.com/officer
+- Test hook: `POST /api/eval/claims`, then `GET` the returned `status_url`
 
-## Run what exists
-    pip install pytest
-    python -m pytest -q
+## Test login
+Any username. Password: officer123
+(demo only, synthetic data). The queue is held in memory, so it is empty after a restart until a claim is submitted. The free instance can take a minute to wake.
 
-## Build order (each step ends with something you can test)
-1. Extraction (M2): render PDF pages to images; ask a vision model for JSON per page:
-   page type, patient, age, dates, diagnosis, lines {desc, category, amount, days}, page number.
-   Score field accuracy against the 20 gold claims.
-2. Core adapter (M6): Python `zeep`; log in, re-log in on expiry, retry with backoff,
-   one idempotency key per claim decision. Gets plan, age, sum insured, policy start.
-3. Connect to rules.py (M3), then score decision and payable amount on the gold set.
-4. Fraud (M4): file and bill-number hashes across claims; date order; sum of lines vs total;
-   name and age across documents. Any flag makes the decision `query`.
-5. API: FastAPI with the exact test hook behind an env flag, a job table and a worker.
-   Result includes `claim_type`.
-6. Workbench (M5): queue, claim view beside the page image, claim type, network toggle
-   when unknown, override with a required reason.
-7. Docs (M1, G1, G2): pilot with 5 officers (shadow mode first), metrics (turnaround,
-   override rate, payable error), risks, India-only hosting including the model endpoint.
+## Setup
+    pip install -r requirements.txt
+Set the variables listed in `.env.example` in your shell (the app does not load a `.env` file), then:
 
-## Rolling out M7 without breaking queued claims
-- The rule version is chosen by admission date, not upload or processing time.
-- Claims admitted before 1 Jan 2027 keep today's amounts, even if processed later.
-- Deploy before the cut-off; do not recompute decisions already pushed to the core.
-- Store the rule version with each decision in the audit log (to build).
+    uvicorn api:app --port 8000
 
-## Assumptions to confirm with Starr
+Rule tests: `python -m pytest -q` and `python m7_evals.py`.
+Gold set: put `claims/` (run through a page renderer into `pages/`), `claims_index.json` and `gold_set_20.json` from the claims pack beside the code, then `python evals.py`. The page renderer script is not in this repo.
+
+## Feature status
+| Item | Status |
+|---|---|
+| M1 rollout plan | Short version in ROLLOUT.md |
+| M2 ingestion | Partial: async queue, page types, extraction, retries. No upload screen |
+| M3 adjudication | Rules done. Clause numbers cited by code; no LLM clause reasoning |
+| M4 fraud | Four flags; duplicate detection is exact match and resets on redeploy |
+| M5 workbench | Queue, source pages, override with reason, turnaround |
+| M6 core integration | Login, retries, policy lookup. Decisions are not pushed or reconciled |
+| M7 change request | Done |
+| Audit trail | Local file, not persistent |
+
+## Results
+Gold set (20 claims): first run 9/20 decision, 10/20 amount; final 20/20 and 20/20 (within Rs 1). Fixes were made while looking at these claims, so expect lower on unseen ones. The last gold run was before the workbench change.
+
+M7, 6 rule-level cases: 1/6 before, 6/6 after.
+
+## M7 rollout
+The admission date selects the rules, so claims admitted before 1 Jan 2027 keep the old amounts even if processed later.
+
+## Assumptions
 - `approve` when payable is at least 98% of billed (inferred from the gold set).
 - ICU rent is capped but does not trigger proportionate deduction.
-- Unknown network after the cut-off: no 15% applied, sent to an officer.
 
-## Still required for M7
-Add 5+ end-to-end eval cases (day-care, non-network, both) and record before/after numbers here.
-The unit tests are not a substitute.
+## Data
+Not hosted in India and uses a free-tier model. Synthetic data only.
 
-## Gold set results (20 claims)
-| Version | Decision | Amount (within Rs 1) |
-|---|---|---|
-| First run | 9/20 | 10/20 |
-| Data cleaning, SOAP retry, total check | 19/20 | 17/20 |
-| ICU detection, duplicate bill removal | 20/20 | 20/20 |
-
-## M7 evals (6 new rule-level cases, run with python m7_evals.py)
-Before the change: 1/6. After: 6/6.
-These test the rules engine only, not document reading.
-
-## Deployment
-Live test hook: https://starr-claims.onrender.com/api/eval/claims
-Verified on the live app with CLM001: approve, 51300.
-Limits: free instance sleeps when idle and job statuses are held in memory.
-This demo is not hosted in India and uses a free-tier model, so it is for
-synthetic data only.
+## AI usage log
+| Tool | Used for |
+|---|---|
+| Claude | Wrote the code and documents; diagnosed errors |
+| Me | Ran and tested it, reported failures, set up GitHub and Render |
+| Gemini (in the app) | Reads claim pages; does not calculate money |

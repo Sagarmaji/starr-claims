@@ -157,3 +157,7 @@ async def act(job: str, request: Request, user=Depends(officer)):
         r["officer"] = f"approved ({f['reason']})"
     audit(job, user, f["action"], form=f, result=r["out"])
     return RedirectResponse(f"/officer/{job}", status_code=303)
+@app.get("/", response_class=HTMLResponse)
+def home():
+    return ("<h2>Starr claims copilot</h2><p><a href=/officer>Officer screen</a> (login in the README)</p>"
+            "<p><a href=/docs>Test hook</a></p>")
